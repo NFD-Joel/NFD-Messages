@@ -2,30 +2,25 @@ package com.xaytag.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.xaytag.app.BuildConfig
-import com.xaytag.app.LocalAccents
 import com.xaytag.app.R
+import java.time.LocalDate
+import java.time.LocalTime
 
 @Composable
-fun Root(model: AppModel) {
+fun Root(model: MsgModel) {
     val snack = remember { SnackbarHostState() }
     val message = model.message
     LaunchedEffect(message) {
@@ -36,61 +31,69 @@ fun Root(model: AppModel) {
     }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-            if (model.settings) SettingsScreen(model) else Home(model)
+            if (!model.isDefault) SetupScreen(model) else when (val s = model.screen) {
+                null -> Home(model)
+                is Screen.Talk -> key(s) { TalkScreen(model, s) }
+                is Screen.New -> NewScreen(model, s)
+                is Screen.Info -> InfoScreen(model, s)
+                is Screen.Picture -> PictureScreen(model, s)
+                Screen.Search -> SearchScreen(model)
+                Screen.Blocked -> BlockedScreen(model)
+                Screen.Trash -> TrashScreen(model)
+                Screen.Settings -> SettingsScreen(model)
+            }
         }
-        BackHandler(model.settings || model.selected.isNotEmpty()) { if (model.selected.isNotEmpty()) model.selected = emptySet() else model.settings = false }
+        BackHandler(model.isDefault && (model.selected.isNotEmpty() || model.stack.isNotEmpty())) { if (model.selected.isNotEmpty()) model.selected = emptySet() else model.back() }
+        model.busy?.let { Row(Modifier.align(Alignment.Center).background(MaterialTheme.colorScheme.inverseSurface, MaterialTheme.shapes.large).padding(20.dp, 14.dp)) { Text(it, color = MaterialTheme.colorScheme.inverseOnSurface) } }
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 76.dp))
     }
+    TimeDialogs(model)
+    model.importing?.let { u -> ConfirmDialog("Add these messages?", "Messages you already have stay as they are.", "Add", onDismiss = { model.importing = null }) { model.importFile(u) } }
+}
+
+/** Erst Vorschläge, dann auf Wunsch Tag und Uhrzeit. */
+@Composable
+private fun TimeDialogs(model: MsgModel) {
+    val (title, work) = model.pickTime ?: return
+    val context = LocalContext.current
+    var own by remember(title, work) { mutableStateOf(false) }
+    var day by remember(title, work) { mutableStateOf<LocalDate?>(null) }
+    val d = day
+    if (d != null) PickTime(LocalTime.now().plusHours(1).withMinute(0), { model.pickTime = null }) { t ->
+        val time = millis(d.atTime(t))
+        if (time <= System.currentTimeMillis()) model.message = Message("This time is already over") else work(time)
+    }
+    else if (own) PickDate(LocalDate.now(), "Next", { model.pickTime = null }) { day = it; model.pickTime = title to work } else AlertDialog({ model.pickTime = null }, title = { Text(title) }, text = {
+        Column { laterTimes(context).forEach { (time, name) -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { if (time == 0L) own = true else { model.pickTime = null; work(time) } }.padding(8.dp, 13.dp)) { Text(name) } } }
+    }, confirmButton = {}, dismissButton = { TextButton({ model.pickTime = null }) { Text("Cancel") } })
 }
 
 @Composable
-private fun Home(model: AppModel) {
-    val colors = MaterialTheme.colorScheme
-    val state = rememberLazyListState()
-    Column(Modifier.fillMaxSize()) {
-        Header("Entries", "${model.entries.size} in total") { IconButton({ model.settings = true }) { Icon(painterResource(R.drawable.settings), "Settings") } }
-        LazyColumn(
-            Modifier.weight(1f).dragSelect(state, model.entries.map { it.id }, model.selected, { at -> state.indexAt(at)?.let { model.entries.getOrNull(it)?.id } }) { model.selected = it },
-            state, PaddingValues(12.dp, 0.dp, 12.dp, 16.dp),
-        ) {
-            items(model.entries, { it.id }) { e ->
-                val on = e.id in model.selected
-                Row(
-                    Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                        .background(if (on) colors.primary.copy(alpha = 0.18f).compositeOver(colors.surfaceContainerLow) else colors.surfaceContainerLow)
-                        .selectable({ model.tap(e) }) { model.selected += e.id }.semantics { selected = on }.padding(16.dp, 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Stroke(LocalAccents.current.line(e.color)?.takeIf { model.accents } ?: colors.outline)
-                    Text(e.title, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        // Beide Leisten sind gleich hoch, damit beim Auswählen nichts verrutscht.
-        Actions {
-            if (model.selected.isEmpty()) Action(R.drawable.plus, "New", colors.primary, onClick = model::add)
-            else {
-                Action(R.drawable.close, "${model.selected.size} selected", colors.primary) { model.selected = emptySet() }
-                Action(R.drawable.trash, "Delete", colors.error, onClick = model::delete)
-            }
+private fun Home(model: MsgModel) = Column(Modifier.fillMaxSize()) {
+    Box(Modifier.weight(1f)) {
+        when (model.tab) {
+            Tab.CHATS -> ChatsView(model, false)
+            Tab.SERVICES -> ServicesView(model)
+            Tab.SCHEDULED -> ScheduledView(model)
+            Tab.ARCHIVE -> ChatsView(model, true)
         }
     }
+    // Beide Leisten sind gleich hoch, damit beim Auswählen nichts verrutscht.
+    if (model.selected.isEmpty()) Actions { Tab.entries.forEach { t -> Action(t.icon, t.label, if (t == model.tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, t == model.tab) { model.show(t) } } }
 }
 
+/** Kopf jeder Hauptansicht. */
 @Composable
-private fun SettingsScreen(model: AppModel) = Column(Modifier.fillMaxSize()) {
-    BackHeader("Settings", null, { model.settings = false })
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 80.dp)) {
-        item { SectionTitle("Appearance") }
-        item {
-            Card {
-                Line(null, "Color accents", "Small colored marks. Turn off to keep everything grey.", Modifier.toggleable(model.accents, role = Role.Switch, onValueChange = model::showAccents)) { Switch(model.accents, null, Modifier.padding(start = 12.dp)) }
-                val icon = rememberAppIcon("com.xaytag.app.MainActivity", "com.xaytag.app.Icon")
-                var now by remember { mutableStateOf(icon.current) }
-                IconPicker("App icon", R.drawable.ic_fg, icon, now) { now = it }
-            }
-        }
-        item { SectionTitle("About") }
-        item { Card { Line(null, "Version ${BuildConfig.VERSION_NAME}", "No internet, no Google services.") } }
-    }
+fun MainHeader(model: MsgModel, title: String, sub: String) = Header(title, sub) {
+    IconButton({ model.open(Screen.Search) }) { Icon(painterResource(R.drawable.search), "Search") }
+    IconButton({ model.open(Screen.Settings) }) { Icon(painterResource(R.drawable.settings), "Settings") }
 }
+
+/** Links in der Leiste: wie viele gewählt sind, antippen hebt die Auswahl auf. */
+@Composable
+fun RowScope.Selected(model: MsgModel) = Action(R.drawable.close, "${model.selected.size} selected", MaterialTheme.colorScheme.primary) { model.selected = emptySet() }
+
+@Composable
+fun Plus(name: String, modifier: Modifier, onClick: () -> Unit) = Box(
+    modifier.padding(16.dp).size(60.dp).clip(RoundedCornerShape(21.dp)).background(MaterialTheme.colorScheme.primaryContainer).clickable(onClick = onClick).semantics { contentDescription = name }, Alignment.Center,
+) { Icon(painterResource(R.drawable.plus), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }

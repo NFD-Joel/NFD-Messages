@@ -58,8 +58,8 @@ class SafTree(context: Context, private val tree: Uri) {
 
     fun write(path: List<String>, data: ByteArray) = store(path) { it.write(data) }
 
-
-    private fun store(path: List<String>, write: (OutputStream) -> Unit) {
+    /** Für große Dateien, ohne sie ganz im Speicher zu halten. */
+    fun store(path: List<String>, write: (OutputStream) -> Unit) {
         var parent = root
         path.dropLast(1).forEachIndexed { i, name ->
             val dir = find(path.subList(0, i + 1))

@@ -1,25 +1,44 @@
-# App-Vorlage
+# NFD Messages
 
-Grundgerüst der NFD-Apps: läuft auf GrapheneOS, wird von GitHub gebaut und über Obtainium aktualisiert.
-Kotlin und Jetpack Compose, ab Android 11, keine Google-Dienste.
+SMS und MMS für Android 11+ und GrapheneOS. Ohne Internet, ohne Google-Dienste, ohne Konto.
 
-**Wie eine NFD-App aussieht und funktioniert, steht in [NFD-APPS.md](NFD-APPS.md).**
+**Stand:** 0.1, frühe Testversion. Richte gleich die Sicherung ein.
 
-## Neue App anlegen
+- Chats nach Tagen, wichtige oben angepinnt, Archiv, Entwürfe
+- Codes und Firmen stehen getrennt unter „Services“. Codes lassen sich mit einem Tipp kopieren, auch aus der Benachrichtigung
+- MMS mit Bildern, Gruppen, zwei SIM-Karten, Zustellberichte
+- Später senden: den Sendeknopf halten. War das Handy zur Zeit aus, wird vorher gefragt
+- An Nachrichten erinnern lassen, weiterleiten, aus der Benachrichtigung antworten
+- Nummern, Links, Mailadressen und Straßen sind antippbar
+- Mehrere auswählen: halten und ziehen. Suche, Papierkorb, Rückgängig
+- Gesperrte Nummern stehen in der Sperrliste von Android und gelten auch in NFD Phone
+- Widget mit den neuesten Nachrichten
+- Tägliche Sicherung mit Bildern in einen Ordner, im Format von „SMS Backup & Restore“. Import solcher Dateien
 
-1. Oben auf **Use this template > Create a new repository**, Sichtbarkeit **Public**.
-2. Unter **Settings > Secrets and variables > Actions** das Secret `KEYSTORE_PASSWORD` anlegen: zufällig, mindestens
-   32 Zeichen. Auch im Passwort-Manager speichern, ohne es gibt es später keine Updates mehr.
-3. In `app.properties` Name und ID eintragen und auf `main` pushen.
-4. Unter **Actions > Signaturschlüssel erzeugen** auf **Run workflow**. Danach baut GitHub das erste Release.
+## Gut zu wissen
 
-Jeder Push auf `main` ergibt ein neues Release. `dev` wird gebaut und im Emulator getestet.
-Diese README danach durch eine eigene ersetzen und `NFD-APPS.md` in der neuen App löschen, sie wird nur hier gepflegt.
+- Die Nachrichten bleiben im Speicher von Android. Beim Wechsel zu einer anderen App sind sie noch da.
+- SMS sind nicht verschlüsselt, das kann keine App ändern. RCS gibt Android für andere Apps nicht frei.
+- Die Sicherung ist nicht verschlüsselt. Wähle einen Ordner, den nur du lesen kannst.
 
-## Installieren (Text für die README der App)
+## Installieren und aktualisieren
 
-In [Obtainium](https://github.com/ImranR98/Obtainium) "Add App" wählen und die Adresse des Repos eintragen:
+In [Obtainium](https://github.com/ImranR98/Obtainium) "Add App" wählen und diese Adresse eintragen:
 
 ```
-https://github.com/NFD-Joel/MeineApp
+https://github.com/NFD-Joel/NFD-Messages
 ```
+
+## Geplant
+
+Abgleich mit eigenem Server (Docker).
+
+## Wo was steht
+
+- `core/`: Codes erkennen, MMS lesen und schreiben, Sicherung. Ohne Android, mit Tests
+- `data/`: Nachrichten, Kontakte, Papierkorb, Widget
+- `sms/`: Senden, Empfangen, Benachrichtigungen, Wecker
+- `ui/`: Bildschirme
+- `app.properties`: Name, ID, Version, erlaubte Berechtigungen
+
+Aufbau und Regeln aller Apps: [Profil der NFD-Apps](https://github.com/NFD-Joel/app-template/blob/main/NFD-APPS.md).

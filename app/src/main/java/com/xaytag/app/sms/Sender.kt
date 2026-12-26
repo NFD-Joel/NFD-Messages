@@ -127,7 +127,7 @@ object Sender {
 fun whyNot(mms: Boolean, code: Int, http: Int): String = if (mms) when (code) {
     SmsManager.MMS_ERROR_INVALID_APN -> "Your SIM card has no settings for picture messages (APN)."
     SmsManager.MMS_ERROR_CONFIGURATION_ERROR -> "Android has no settings for picture messages for this SIM card, or they are switched off."
-    SmsManager.MMS_ERROR_UNABLE_CONNECT_MMS -> "The picture message server of your phone company does not answer."
+    SmsManager.MMS_ERROR_UNABLE_CONNECT_MMS -> "Your phone got no connection for picture messages from your phone company."
     // Ohne Nummer kam gar keine Antwort, auch wenn Android es gleich nennt.
     SmsManager.MMS_ERROR_HTTP_FAILURE -> if (http > 0) "Your phone company refused the picture message ($http)." else "The picture message server of your phone company does not answer."
     SmsManager.MMS_ERROR_IO_ERROR -> "The picture could not be handed over to Android."

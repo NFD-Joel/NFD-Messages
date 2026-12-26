@@ -2,7 +2,7 @@
 
 SMS und MMS für Android 11+ und GrapheneOS. Ohne Internet, ohne Google-Dienste, ohne Konto.
 
-**Stand:** 0.2, frühe Testversion. Richte gleich die Sicherung ein.
+**Stand:** 0.3, frühe Testversion. Richte gleich die Sicherung ein.
 
 - Chats nach Tagen, wichtige oben angepinnt, Archiv, Entwürfe
 - Codes und Firmen stehen getrennt unter „Services“. Codes lassen sich mit einem Tipp kopieren, auch aus der Benachrichtigung

@@ -1,5 +1,8 @@
 package com.xaytag.app.ui
 
+import com.xaytag.app.core.Msg
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.produceState
 import android.net.Uri
 import android.telephony.SmsMessage
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -154,11 +157,23 @@ private fun BubbleRow(model: MsgModel, t: Screen.Talk, b: Bubble, m: Msg) {
             if (code != null) CodeBar(model, code, Modifier.padding(8.dp, 0.dp, 8.dp, 8.dp).width(230.dp))
         }
         if (b.meta) Text(
-            when (m.state) { State.SENDING -> "Sending…"; State.FAILED -> "Not sent. " + (store.reasons[m.key]?.let { "$it " } ?: "") + "Tap to try again."; State.SENT -> clock(context, m.time) + ", sent"; State.DELIVERED -> clock(context, m.time) + ", delivered"; else -> clock(context, m.time) } + if (store.sims.size > 1) store.sim(m.sub)?.let { ", ${it.displayName}" }.orEmpty() else "",
+            when (m.state) { State.SENDING -> if (slow(m)) "Still sending. Your phone gets no connection for picture messages from your phone company. Android keeps trying for up to 30 minutes." else "Sending…"; State.FAILED -> "Not sent. " + (store.reasons[m.key]?.let { "$it " } ?: "") + "Tap to try again."; State.SENT -> clock(context, m.time) + ", sent"; State.DELIVERED -> clock(context, m.time) + ", delivered"; else -> clock(context, m.time) } + if (store.sims.size > 1) store.sim(m.sub)?.let { ", ${it.displayName}" }.orEmpty() else "",
             Modifier.padding(6.dp, 3.dp, 6.dp, 0.dp), color = if (m.state == State.FAILED) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
         )
     }
 }
+
+/** Eine MMS, die nach vier Minuten noch hängt: Antwortet der Server nicht, gibt Android nach gut drei auf. Länger wartet es nur auf die Verbindung selbst, bis zu 30 Minuten. */
+@Composable
+private fun slow(m: Msg): Boolean {
+    if (!m.key.startsWith("m")) return false
+    val late by produceState(System.currentTimeMillis() - m.time > SLOW_MS, m.key) {
+        delay((m.time + SLOW_MS - System.currentTimeMillis()).coerceAtLeast(0))
+        value = true
+    }
+    return late
+}
+private const val SLOW_MS = 4 * 60_000L
 
 @Composable
 private fun Linked(model: MsgModel, text: String, active: Boolean, modifier: Modifier) {

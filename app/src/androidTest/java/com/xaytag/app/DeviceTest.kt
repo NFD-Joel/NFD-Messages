@@ -253,6 +253,16 @@ class DeviceTest : Base() {
         launch(); tap("Papa"); obj("Mit Bild"); shot("34-mms-network")
     }
 
+    /** Hängt eine MMS, sagt die App warum. */
+    @Test fun slowPicture() {
+        seed()
+        box.addMms(listOf("0985555001"), null, System.currentTimeMillis() - 7 * 60_000, 4, true, "", listOf(com.xaytag.app.core.MmsPart("image/jpeg", "x.jpg", picture()), com.xaytag.app.core.MmsPart("text/plain", "t.txt", "Hängt".toByteArray())))
+        main { app.store }.let { kotlinx.coroutines.runBlocking { it.reload() } }
+        launch(); tap("Papa"); obj("Hängt")
+        waitFor("Hinweis fehlt") { device.hasObject(By.textStartsWith("Still sending.")) }
+        shot("35-slow")
+    }
+
     @Test fun searchGroupService() {
         seed(); launch(); tap("Search"); obj("Name, number or text"); device.executeShellCommand("input text drill"); obj("Ana Benítez"); shot("30-search"); tap("Clear"); device.executeShellCommand("input text tree"); obj("You to Papa"); device.pressBack(); find("Back")?.click()
         tap("New message"); device.pressBack(); obj("Papa").longClick(); tap("Workshop"); obj("2 selected"); shot("31-group"); tap("Write to group"); obj("2 people"); obj("Lunch at twelve?"); tap("Back")

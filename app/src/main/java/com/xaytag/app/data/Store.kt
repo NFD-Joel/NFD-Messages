@@ -213,6 +213,15 @@ class Store(private val context: Context) {
 
     fun deleteForever(list: List<Gone>) { trash = trash - list.toSet(); scope.launch(disk) { list.forEach { File(trashDir, "${it.id}.xml").delete(); db.remove("trash", it.id) } } }
 
+    /** Warum etwas nicht gesendet wurde, für die Anzeige unter der Nachricht. */
+    var reasons by mutableStateOf(context.getSharedPreferences("reasons", Context.MODE_PRIVATE).all.mapValues { "${it.value}" }); private set
+    fun reason(key: String, text: String?) {
+        // Nur die neuesten, sonst wächst es für immer.
+        reasons = (if (text == null) reasons - key else reasons + (key to text)).let { m -> if (m.size > 100) m.entries.toList().takeLast(50).associate { it.toPair() } else m }
+        val now = reasons
+        context.getSharedPreferences("reasons", Context.MODE_PRIVATE).edit { clear(); now.forEach { (k, v) -> putString(k, v) } }
+    }
+
     // Später senden und erinnern
 
     fun plan(p: Planned) { planned = (planned.filter { it.id != p.id } + p).sortedBy { it.time }; scope.launch(disk) { db.put(p) }; onChanged() }

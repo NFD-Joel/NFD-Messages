@@ -57,6 +57,7 @@ abstract class Base {
     fun obj(text: String): UiObject2 { repeat(50) { find(text)?.let { return it }; Thread.sleep(200) }; broken("'$text' nicht gefunden") }
     fun gone(text: String) = waitFor("'$text' noch da") { find(text) == null }
     fun tap(text: String) { repeat(4) { try { obj(text).click(); device.waitForIdle(); return } catch (_: StaleObjectException) { Thread.sleep(200) } }; broken("'$text' nicht antippbar") }
+    fun down() { val x = device.displayWidth / 2; val h = device.displayHeight; device.swipe(x, h * 35 / 100, x, h * 70 / 100, 12); device.waitForIdle() }
     fun net(command: String) { android.util.Log.i("NFDCUE", command); Thread.sleep(1200) }
     fun nice(number: String) = main { app.store.pretty(number) }
     fun chat(number: String) = main { app.store.chat(chatKey(listOf(number))) }
@@ -129,7 +130,7 @@ class DeviceTest : Base() {
                 tap("Ana Benítez"); obj("Yesterday"); obj("Message").click(); device.executeShellCommand("input text Bin%sunterwegs"); obj("13/160"); shot("02-talk-$mode"); device.pressBack()
                 obj("Yes, until six").longClick(); obj("1 selected"); shot("03-select-$mode"); device.pressBack(); gone("1 selected")
                 tap("Ana Benítez"); obj("Mute"); shot("04-info-$mode"); device.pressBack(); obj("Bin unterwegs").text = ""; tap("Back")
-                tap("Papa"); obj("Our new tree"); shot("05-picture-$mode"); tap("Photo"); obj("Save"); shot("06-viewer-$mode"); tap("Back"); tap("Back")
+                tap("Papa"); obj("Our new tree"); shot("05-picture-$mode"); tap("Photo"); obj("Save"); shot("06-viewer-$mode"); down(); gone("Share"); tap("Back")
                 tap("Services"); obj("Codes"); shot("07-services-$mode"); tap("Scheduled"); obj("Happy birthday!", true); shot("08-scheduled-$mode")
                 tap("Settings"); obj("Color accents"); shot("09-settings-$mode"); tap("Back"); tap("Chats"); tap("New message"); obj("Martin Krause"); shot("10-new-$mode"); device.pressBack(); find("Back")?.click()
                 tap("Archive"); obj("The archive is empty"); tap("Chats")
@@ -234,6 +235,22 @@ class DeviceTest : Base() {
             assertNull(Sender.arrived(app, two, byteArrayOf(1, 2, 3))); assertNotNull(box.waiting(android.content.ContentUris.parseId(two)))
             assertFalse(onMain { Sender.send(app, listOf("0985555021"), "Bild", listOf(com.xaytag.app.sms.Outgoing("image/jpeg", "x.jpg", picture()))) } && chat("0985555021") == null)
         } finally { main { app.store.loadAlone(true) } }
+    }
+
+    /** Durch das ganze Netz: scripts/mmsc.py nimmt die MMS an und gibt sie wieder heraus. */
+    @Test fun mmsNetwork() {
+        seed()
+        assertTrue(onMain { Sender.send(app, listOf("0985555300"), "Mit Bild", listOf(com.xaytag.app.sms.Outgoing("image/jpeg", "x.jpg", picture()))) })
+        fun sent() = chat("0985555300")?.last?.let { it.text == "Mit Bild" && it.state != State.SENDING } == true
+        repeat(4) { if (!sent()) runCatching { waitFor("sendet noch", ::sent) } }
+        val m = chat("0985555300")!!.last
+        assertEquals("Grund: ${main { app.store.reasons[m.key] }}", State.SENT, m.state)
+        val row = box.addWaiting(MmsPdu(MmsPdu.NOTIFY, "tx7", from = "0985555001", location = "http://10.0.2.2:8090/pic"), -1)!!
+        assertTrue(Sender.load(app, row))
+        repeat(4) { if (chat("0985555001")?.last?.text != "Mit Bild") runCatching { waitFor("lädt noch") { chat("0985555001")?.last?.text == "Mit Bild" } } }
+        val back = chat("0985555001")!!.last
+        assertEquals("Mit Bild", back.text); assertFalse(back.mine); assertArrayEquals(picture(), context.contentResolver.openInputStream(box.partUri(back.files.single().id))!!.use { it.readBytes() })
+        launch(); tap("Papa"); obj("Mit Bild"); shot("34-mms-network")
     }
 
     @Test fun searchGroupService() {

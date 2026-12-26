@@ -3,8 +3,6 @@ package com.xaytag.app.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,10 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -30,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.xaytag.app.R
 import com.xaytag.app.core.*
-import com.xaytag.app.core.State
 import com.xaytag.app.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -129,15 +123,9 @@ fun PictureScreen(model: MsgModel, s: Screen.Picture) {
     val context = LocalContext.current
     val uri = remember(s) { model.store.box.partUri(s.file.id) }
     val image by produceState(Pictures.cached(uri, 900), uri) { value = withContext(Dispatchers.IO) { Pictures.load(context, uri, 2400) } ?: value }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var move by remember { mutableStateOf(Offset.Zero) }
     Column(Modifier.fillMaxSize()) {
         BackHeader("Photo", null, model::back)
-        Box(
-            Modifier.weight(1f).fillMaxWidth().clipToBounds().pointerInput(Unit) { detectTapGestures(onDoubleTap = { if (scale > 1f) { scale = 1f; move = Offset.Zero } else scale = 2.5f }) }
-                .pointerInput(Unit) { detectTransformGestures { _, pan, zoom, _ -> scale = (scale * zoom).coerceIn(1f, 8f); val x = size.width * (scale - 1) / 2; val y = size.height * (scale - 1) / 2; move = Offset((move.x + pan.x).coerceIn(-x, x), (move.y + pan.y).coerceIn(-y, y)) } },
-            Alignment.Center,
-        ) { image?.let { Image(it, "Photo", Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = move.x; translationY = move.y }) } }
+        ZoomBox(model::back, Modifier.weight(1f).fillMaxWidth().clipToBounds()) { image?.let { Image(it, "Photo", Modifier.fillMaxSize()) } }
         Actions { Action(R.drawable.download, "Save") { model.savePicture(s.file) }; Action(R.drawable.share, "Share") { model.share(s.file) } }
     }
 }

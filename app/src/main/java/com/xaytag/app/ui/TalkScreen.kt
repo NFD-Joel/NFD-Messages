@@ -148,13 +148,13 @@ private fun BubbleRow(model: MsgModel, t: Screen.Talk, b: Bubble, m: Msg) {
                 .selectable({ when { choosing -> toggle(); m.state == State.FAILED -> model.again(t, m); m.state == State.WAITING -> model.download(m) } }) { toggle() },
         ) {
             m.files.forEach { f -> if (f.image) Picture(model, f, choosing, ::toggle) else Line(if (f.kind == "Contact") R.drawable.person else if (f.kind == "Audio" || f.kind == "Video") R.drawable.play else R.drawable.file, f.kind, f.name.ifEmpty { null }, onClick = { if (choosing) toggle() else model.openFile(f) }) }
-            if (m.state == State.WAITING) Line(R.drawable.download, "Picture message", "Tap to load. Needs mobile data.")
+            if (m.state == State.WAITING) Line(R.drawable.download, "Picture message", (store.reasons[m.key]?.let { "$it " } ?: "Needs mobile data. ") + "Tap to load.")
             if (m.subject.isNotBlank()) Text(m.subject, Modifier.padding(14.dp, 10.dp, 14.dp, 0.dp), style = MaterialTheme.typography.titleSmall)
             if (m.text.isNotBlank()) Linked(model, m.text, !choosing, Modifier.padding(14.dp, 10.dp))
             if (code != null) CodeBar(model, code, Modifier.padding(8.dp, 0.dp, 8.dp, 8.dp).width(230.dp))
         }
         if (b.meta) Text(
-            when (m.state) { State.SENDING -> "Sending…"; State.FAILED -> "Not sent. Tap to try again."; State.SENT -> clock(context, m.time) + ", sent"; State.DELIVERED -> clock(context, m.time) + ", delivered"; else -> clock(context, m.time) } + if (store.sims.size > 1) store.sim(m.sub)?.let { ", ${it.displayName}" }.orEmpty() else "",
+            when (m.state) { State.SENDING -> "Sending…"; State.FAILED -> "Not sent. " + (store.reasons[m.key]?.let { "$it " } ?: "") + "Tap to try again."; State.SENT -> clock(context, m.time) + ", sent"; State.DELIVERED -> clock(context, m.time) + ", delivered"; else -> clock(context, m.time) } + if (store.sims.size > 1) store.sim(m.sub)?.let { ", ${it.displayName}" }.orEmpty() else "",
             Modifier.padding(6.dp, 3.dp, 6.dp, 0.dp), color = if (m.state == State.FAILED) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
         )
     }

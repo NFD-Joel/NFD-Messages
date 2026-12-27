@@ -40,6 +40,8 @@ sealed interface Screen {
         var files by mutableStateOf(files)
         var sub by mutableIntStateOf(-1)
         var working by mutableStateOf(false)
+        /** Fragt, womit die Bilder rausgehen sollen. */
+        var ask by mutableStateOf(false)
     }
     /** Empfänger wählen. [text] und [files] kommen vom Weiterleiten oder Teilen. [insert]: nur einen Kontakt in den Text einfügen. */
     class New(val text: String = "", val files: List<Outgoing> = emptyList(), val insert: Talk? = null) : Screen
@@ -52,6 +54,9 @@ sealed interface Screen {
 }
 
 class Message(val text: String, val action: String = "Undo", val undo: (() -> Unit)? = null)
+
+/** Ohne MMS gibt es kein enges Limit, die Bilder bleiben scharf. */
+private const val SHARE_MAX = 12_000_000
 
 class MsgModel(application: Application) : AndroidViewModel(application) {
     private val app = application as App
@@ -114,7 +119,9 @@ class MsgModel(application: Application) : AndroidViewModel(application) {
 
     fun send(t: Screen.Talk) {
         val text = t.text.trim(); val files = t.files
-        if (text.isEmpty() && files.isEmpty() || t.working || !able()) return
+        if (text.isEmpty() && files.isEmpty() || t.working) return
+        if (files.isNotEmpty() && !store.sendMms) { t.ask = true; return }
+        if (!able()) return
         t.text = ""; t.files = emptyList()
         store.draft(t.key, "")
         t.working = true
@@ -127,7 +134,42 @@ class MsgModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Wege für Bilder ohne MMS. WhatsApp steht nur da, wenn es installiert ist. */
+    fun ways(): List<Pair<String, String>> = listOf("com.whatsapp" to "WhatsApp", "com.whatsapp.w4b" to "WhatsApp Business").filter { (p, _) -> runCatching { app.packageManager.getPackageInfo(p, 0) }.isSuccess } + listOf("mail" to "Mail", "other" to "Another app")
+
+    /** Gibt Bilder und Text an eine andere App weiter. Gesendet wird dort. */
+    fun hand(t: Screen.Talk, way: String) {
+        val files = t.files; val text = t.text
+        if (files.isEmpty() || t.working) return
+        t.working = true
+        viewModelScope.launch {
+            val made = withContext(Dispatchers.IO) { runCatching { val dir = openDir(); files.map { f -> FileProvider.getUriForFile(app, app.packageName + ".files", File(dir, "${UUID.randomUUID().toString().take(8)}-${File(f.name).name}").apply { writeBytes(f.data) }) } to if (way == "mail") store.box.mails(t.addresses.mapNotNull { store.who(it)?.contact }) else emptyList() } }
+            t.working = false
+            val (uris, mails) = made.getOrElse { android.util.Log.e("NFD", "Teilen", it); message = Message("This picture can't be sent"); return@launch }
+            val i = (if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)))
+                .setType(files.map { it.type }.distinct().singleOrNull() ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                .apply { clipData = ClipData.newRawUri("", uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } } }
+            if (text.isNotBlank()) i.putExtra(Intent.EXTRA_TEXT, text.trim())
+            when (way) {
+                // Nur Mail-Apps, egal was sonst noch Bilder annimmt.
+                // Der Typ muss weg, sonst sucht Android eine App für "mailto" als Bild und findet keine.
+                "mail" -> { i.type = null; i.selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")); if (mails.isNotEmpty()) i.putExtra(Intent.EXTRA_EMAIL, mails.toTypedArray()) }
+                "other" -> {}
+                // Mit der Nummer öffnet WhatsApp gleich den Chat. Kennt es den Zusatz nicht mehr, fragt es nach dem Empfänger.
+                else -> { i.setPackage(way); t.addresses.singleOrNull()?.let(store::international)?.let { i.putExtra("jid", "$it@s.whatsapp.net") } }
+            }
+            runCatching { app.startActivity(if (way == "other") Intent.createChooser(i, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else i) }
+                .onSuccess { t.files = emptyList(); t.text = ""; store.draft(t.key, ""); message = Message("Continue in the other app") { t.files = files; t.text = text } }
+                .onFailure { android.util.Log.w("NFD", "Weitergeben an $way", it); message = Message(if (way == "mail") "There is no app for mail" else "This app can't take pictures") }
+        }
+    }
+
     fun again(t: Screen.Talk, m: Msg) {
+        if (m.files.isNotEmpty() && !store.sendMms) {
+            // Die alte Nachricht bleibt stehen, bis man sie löscht.
+            viewModelScope.launch { withContext(Dispatchers.IO) { runCatching { outgoing(m) } }.onSuccess { t.files = it; if (t.text.isBlank()) t.text = m.text; t.ask = true }.onFailure { message = Message("This picture can't be sent") } }
+            return
+        }
         if (!able()) return
         viewModelScope.launch {
             val files = withContext(Dispatchers.IO) { outgoing(m) }
@@ -154,9 +196,9 @@ class MsgModel(application: Application) : AndroidViewModel(application) {
     fun attach(t: Screen.Talk, uris: List<Uri>) {
         t.working = true
         viewModelScope.launch {
-            val room = Sender.maxSize(app, t.sub) - 12_000 - t.files.sumOf { it.data.size }
+            val room = (if (store.sendMms) Sender.maxSize(app, t.sub) else SHARE_MAX) - 12_000 - t.files.sumOf { it.data.size }
             val made = withContext(Dispatchers.IO) { runCatching { uris.mapIndexed { i, u -> Pictures.shrink(app, u, room / uris.size, "photo${System.currentTimeMillis() % 100000}$i") } } }
-            made.onSuccess { t.files = t.files + it }.onFailure { android.util.Log.e("NFD", "Bild", it); message = Message(it.message ?: "This picture can't be sent") }
+            made.onSuccess { t.files = t.files + it; if (!store.sendMms) t.ask = true }.onFailure { android.util.Log.e("NFD", "Bild", it); message = Message(it.message ?: "This picture can't be sent") }
             t.working = false
         }
     }
@@ -164,7 +206,7 @@ class MsgModel(application: Application) : AndroidViewModel(application) {
     /** Ein geteiltes Bild. Wie klein es werden muss, hängt vom Netz ab. */
     fun shared(text: String, uri: Uri) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { runCatching { Pictures.shrink(app, uri, Sender.maxSize(app, -1) - 12_000, "photo") } }
+            withContext(Dispatchers.IO) { runCatching { Pictures.shrink(app, uri, (if (store.sendMms) Sender.maxSize(app, -1) else SHARE_MAX / 2) - 12_000, "photo") } }
                 .onSuccess { f -> fresh { open(Screen.New(text, listOf(f))) } }.onFailure { message = Message("This picture can't be sent") }
         }
     }
@@ -245,10 +287,11 @@ class MsgModel(application: Application) : AndroidViewModel(application) {
     fun copy(text: String) { app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Message", text)); if (android.os.Build.VERSION.SDK_INT < 33) message = Message("Copied") }
     fun copyCode(code: String) { ActionReceiver.copyCode(app, code); message = Message("Code copied") }
 
+    /** Zum Weitergeben. Nach einem Tag wird aufgeräumt. */
+    private fun openDir() = File(app.cacheDir, "open").apply { mkdirs(); listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > DAY_MS }?.forEach { it.delete() } }
     private suspend fun export(f: Attachment): Uri = withContext(Dispatchers.IO) {
         val end = f.name.substringAfterLast('.', "").takeIf { it.length in 2..5 && it.all(Char::isLetterOrDigit) } ?: android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.type) ?: "bin"
-        val dir = File(app.cacheDir, "open").apply { mkdirs(); listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > DAY_MS }?.forEach { it.delete() } }
-        val file = File(dir, "message-${f.id}.$end")
+        val file = File(openDir(), "message-${f.id}.$end")
         app.contentResolver.openInputStream(store.box.partUri(f.id))!!.use { i -> file.outputStream().use { i.copyTo(it) } }
         FileProvider.getUriForFile(app, app.packageName + ".files", file)
     }

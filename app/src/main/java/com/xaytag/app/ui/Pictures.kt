@@ -28,7 +28,7 @@ object Pictures {
         require(limit > 20_000) { "There is no more room for pictures" }
         val type = context.contentResolver.getType(uri).orEmpty()
         if (type == "image/gif") context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }.let { if (it.size <= limit) return Outgoing(type, "$name.gif", it) }
-        for (size in listOf(1600, 1280, 1024, 800, 640, 480, 320)) {
+        for (size in (if (limit > 1_000_000) listOf(3200, 2400) else emptyList()) + listOf(1600, 1280, 1024, 800, 640, 480, 320)) {
             val b = decode(context, uri, size)
             for (quality in listOf(85, 72, 60)) {
                 val out = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()

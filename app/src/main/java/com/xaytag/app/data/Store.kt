@@ -62,6 +62,10 @@ class Store(private val context: Context) {
     var startView by mutableStateOf(prefs.getString("start", "chats")!!); private set
     var reports by mutableStateOf(prefs.getBoolean("reports", true)); private set
     var groupMms by mutableStateOf(prefs.getBoolean("groupMms", true)); private set
+    /** Aus: Bilder gehen über WhatsApp oder Mail, und Gruppen bekommen einzelne SMS. So wird nie eine MMS gesendet. */
+    var sendMms by mutableStateOf(prefs.getBoolean("sendMms", false)); private set
+    /** Ob eine Gruppe wirklich als Gruppe schreibt. Das geht nur mit MMS. */
+    val asGroup get() = sendMms && groupMms
     var autoLoad by mutableStateOf(prefs.getBoolean("autoLoad", true)); private set
     var quietServices by mutableStateOf(prefs.getBoolean("quietServices", false)); private set
     var trashDays by mutableStateOf(prefs.getInt("trashDays", 30)); private set
@@ -132,6 +136,8 @@ class Store(private val context: Context) {
 
     private val country = context.getSystemService(TelephonyManager::class.java).let { t -> listOf(runCatching { t?.networkCountryIso }.getOrNull(), runCatching { t?.simCountryIso }.getOrNull(), Locale.getDefault().country).firstOrNull { !it.isNullOrBlank() }?.uppercase(Locale.ROOT) ?: "PY" }
     private val formatted = ConcurrentHashMap<String, String>()
+    /** Nummer für WhatsApp: mit Land, ohne Plus. */
+    fun international(address: String): String? = PhoneNumberUtils.formatNumberToE164(address, country)?.removePrefix("+")
     fun pretty(address: String): String = if (address.isBlank()) "Unknown sender" else formatted.getOrPut(address) { if (!canReply(address) || '@' in address || digits(address).length < 7) address else PhoneNumberUtils.formatNumber(address, country) ?: address }
     fun nameOf(address: String): String = who(address)?.name ?: pretty(address)
     fun title(addresses: List<String>): String = if (addresses.size == 1) nameOf(addresses[0]) else addresses.joinToString(", ") { nameOf(it).substringBefore(' ').ifEmpty { nameOf(it) } }
@@ -238,6 +244,7 @@ class Store(private val context: Context) {
         get() = prefs.getString("lastView", "chats")!!
         set(v) = prefs.edit { putString("lastView", v) }
     fun askReports(on: Boolean) { reports = on; prefs.edit { putBoolean("reports", on) } }
+    fun useMms(on: Boolean) { sendMms = on; prefs.edit { putBoolean("sendMms", on) } }
     fun useGroupMms(on: Boolean) { groupMms = on; prefs.edit { putBoolean("groupMms", on) } }
     fun loadAlone(on: Boolean) { autoLoad = on; prefs.edit { putBoolean("autoLoad", on) } }
     fun hushServices(on: Boolean) { quietServices = on; prefs.edit { putBoolean("quietServices", on) } }

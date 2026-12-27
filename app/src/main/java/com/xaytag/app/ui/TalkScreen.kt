@@ -215,7 +215,7 @@ private fun Composer(model: MsgModel, t: Screen.Talk) {
     val haptic = LocalHapticFeedback.current
     var plus by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(5)) { uris: List<Uri> -> if (uris.isNotEmpty()) model.attach(t, uris) }
-    val mms = t.files.isNotEmpty() || t.addresses.size > 1 && store.groupMms
+    val mms = store.sendMms && (t.files.isNotEmpty() || t.addresses.size > 1 && store.groupMms)
     Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow).navigationBarsPadding()) {
         if (t.files.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp, 10.dp, 12.dp, 0.dp), Arrangement.spacedBy(8.dp)) {
             t.files.forEach { f ->
@@ -233,7 +233,7 @@ private fun Composer(model: MsgModel, t: Screen.Talk) {
                     t.text, { t.text = it }, Modifier.weight(1f), placeholder = { Text("Message") }, maxLines = 6, textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
                     colors = TextFieldDefaults.colors(focusedContainerColor = colors.background, unfocusedContainerColor = colors.background, focusedIndicatorColor = colors.background, unfocusedIndicatorColor = colors.background), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                 )
-                val count = remember(t.text) { if (t.text.isBlank()) "" else SmsMessage.calculateLength(t.text, false).let { countText(it[0], it[1], it[2]) } }
+                val count = remember(t.text, t.files.isEmpty()) { if (t.text.isBlank() || t.files.isNotEmpty()) "" else SmsMessage.calculateLength(t.text, false).let { countText(it[0], it[1], it[2]) } }
                 if (mms) Text("MMS", Modifier.padding(end = 12.dp, bottom = 18.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium) else if (count.isNotEmpty()) Text(count, Modifier.padding(end = 12.dp, bottom = 18.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
             if (store.sims.size > 1) {
@@ -247,6 +247,8 @@ private fun Composer(model: MsgModel, t: Screen.Talk) {
             ) { Icon(painterResource(R.drawable.send), null, tint = if (can) colors.onPrimaryContainer else colors.onSurfaceVariant) }
         }
     }
+    // Während man andere Bilder anfügt oder wartet, nicht fragen.
+    if (t.ask && t.files.isNotEmpty()) Choice(if (t.files.size == 1) "Send picture with" else "Send ${t.files.size} pictures with", remember { model.ways() }, null, { t.ask = false }) { t.ask = false; model.hand(t, it) }
     if (plus) Choice("Add", listOf("photo" to "Photo", "contact" to "Contact"), null, { plus = false }) {
         if (it == "photo") runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.onFailure { model.message = Message("There is no app for pictures") } else model.open(Screen.New(insert = t))
     }

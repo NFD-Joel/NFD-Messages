@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.BlockedNumberContract.BlockedNumbers
+import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Telephony.Mms
 import android.provider.Telephony.Sms
@@ -154,6 +155,10 @@ class Mailbox(private val context: Context) {
 
     fun smsState(uri: Uri, box: Int? = null, status: Int? = null, where: String? = null) = resolver.update(uri, ContentValues().apply { if (box != null) put(Sms.TYPE, box); if (status != null) put(Sms.STATUS, status) }, where, null)
     fun mmsState(uri: Uri, box: Int, id: String = "") = resolver.update(uri, ContentValues().apply { put(Mms.MESSAGE_BOX, box); if (id.isNotEmpty()) put(Mms.MESSAGE_ID, id) }, null, null)
+    /** Mailadressen der Kontakte, je eine. */
+    fun mails(contacts: List<Long>): List<String> = contacts.distinct().mapNotNull { id ->
+        runCatching { resolver.query(Email.CONTENT_URI, arrayOf(Email.ADDRESS), "contact_id=$id", null, "is_super_primary DESC, is_primary DESC")?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()?.takeIf { '@' in it }
+    }
     fun remove(uri: Uri) = resolver.delete(uri, null, null)
 
     fun read(thread: Long) {

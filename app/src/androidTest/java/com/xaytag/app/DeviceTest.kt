@@ -80,7 +80,7 @@ abstract class Base {
         main {
             val s = app.store
             s.deleteForever(s.trash); s.planned.forEach(s::unplan); s.reminders.forEach(s::reminded); s.setFlags(s.flags.keys) { Flags() }
-            s.showAccents(true); s.startWith("chats"); s.useGroupMms(true); s.hushServices(false); s.askReports(true); app.notifier.open = null
+            s.showAccents(true); s.startWith("chats"); s.useMms(true); s.useGroupMms(true); s.hushServices(false); s.askReports(true); app.notifier.open = null
         }
         box.blocked().forEach(box::unblock)
         onMain { app.store.reload() }
@@ -251,6 +251,34 @@ class DeviceTest : Base() {
         val back = chat("0985555001")!!.last
         assertEquals("Mit Bild", back.text); assertFalse(back.mine); assertArrayEquals(picture(), context.contentResolver.openInputStream(box.partUri(back.files.single().id))!!.use { it.readBytes() })
         launch(); tap("Papa"); obj("Mit Bild"); shot("34-mms-network")
+    }
+
+    /** Ohne MMS gehen Bilder an eine andere App. CatchActivity spielt hier die Mail-App. */
+    @Test fun picturesElsewhere() {
+        seed(); main { app.store.useMms(false) }
+        val before = box.messages(chat("0985555001")!!.thread, 50, false).size
+        val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply { put("_display_name", "garten.jpg"); put("mime_type", "image/jpeg") })!!
+        context.contentResolver.openOutputStream(uri)!!.use { it.write(picture()) }
+        context.startActivity(Intent(Intent.ACTION_SEND).setPackage(context.packageName).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, "Garten").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        tap("Papa"); obj("Photo to send"); assertNull(find("MMS")); tap("Send"); obj("Send picture with"); obj("Mail"); assertNull(find("WhatsApp")); shot("36-ways")
+        tap("Mail")
+        fun caught() = device.findObject(By.textStartsWith("CAUGHT"))?.text
+        waitFor("nichts angekommen") { caught() != null }
+        val got = caught()!!; shot("37-caught")
+        assertTrue(got, "action=android.intent.action.SEND " in got && "files=1" in got && "text=Garten" in got && "picture=900x600" in got)
+        device.pressBack(); obj("Continue in the other app"); gone("Photo to send"); tap("Undo"); obj("Photo to send"); obj("Garten")
+        // Nichts davon ging über das Netz.
+        assertEquals(before, box.messages(chat("0985555001")!!.thread, 50, false).size)
+        tap("Remove photo"); device.findObject(By.text("Garten")).text = ""; tap("Back")
+        // Eine nicht gesendete MMS bietet dieselben Wege an.
+        box.addMms(listOf("0985555001"), null, System.currentTimeMillis(), 5, true, "", listOf(MmsPart("image/jpeg", "x.jpg", picture()), MmsPart("text/plain", "t.txt", "Alt".toByteArray())))
+        obj("New message"); onMain { app.store.reload() }; Thread.sleep(800); tap("Papa"); tap("Alt"); obj("Send picture with"); device.pressBack(); gone("Send picture with")
+        // Gruppen bekommen einzelne SMS.
+        onMain { Sender.send(app, listOf("0985555021", "0985555300"), "An alle") }
+        waitFor("nicht einzeln gesendet") { chat("0985555021")?.last?.text == "An alle" && chat("0985555300")?.last?.text == "An alle" }
+        assertEquals("491715550100", main { app.store.international("+49 171 5550100") })
+        launch(); tap("Settings"); obj("Color accents"); device.findObject(By.scrollable(true)).scrollUntil(androidx.test.uiautomator.Direction.DOWN, androidx.test.uiautomator.Until.findObject(By.text("Send pictures as MMS"))); shot("38-settings"); assertNull(find("Group messages"))
+        context.contentResolver.delete(uri, null, null)
     }
 
     /** Hängt eine MMS, sagt die App warum. */

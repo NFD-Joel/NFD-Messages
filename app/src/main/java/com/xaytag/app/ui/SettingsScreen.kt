@@ -81,7 +81,8 @@ fun SettingsScreen(model: MsgModel) {
             item {
                 Card {
                     Toggle(R.drawable.check, "Delivery reports", "Shows when a message has arrived. Some networks charge for this.", store.reports, store::askReports)
-                    Toggle(R.drawable.person, "Group messages", if (store.groupMms) "Everyone sees all replies. Sent as MMS." else "Everyone gets their own SMS", store.groupMms, store::useGroupMms)
+                    Toggle(R.drawable.photo, "Send pictures as MMS", if (store.sendMms) "Needs mobile data and a phone company that offers it" else "Off. Pictures go through WhatsApp or mail.", store.sendMms, store::useMms)
+                    if (store.sendMms) Toggle(R.drawable.person, "Group messages", if (store.groupMms) "Everyone sees all replies. Sent as MMS." else "Everyone gets their own SMS", store.groupMms, store::useGroupMms)
                     Toggle(R.drawable.photo, "Load pictures automatically", "Picture messages need mobile data", store.autoLoad, store::loadAlone)
                     Line(R.drawable.block, "Blocked numbers", if (store.blocked.isEmpty()) "None" else plural(store.blocked.size, "number"), onClick = { model.open(Screen.Blocked) })
                 }

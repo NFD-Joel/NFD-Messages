@@ -2,11 +2,12 @@
 
 SMS und MMS für Android 11+ und GrapheneOS. Ohne Internet, ohne Google-Dienste, ohne Konto.
 
-**Stand:** 0.3, frühe Testversion. Richte gleich die Sicherung ein.
+**Stand:** 0.4, frühe Testversion. Richte gleich die Sicherung ein.
 
 - Chats nach Tagen, wichtige oben angepinnt, Archiv, Entwürfe
 - Codes und Firmen stehen getrennt unter „Services“. Codes lassen sich mit einem Tipp kopieren, auch aus der Benachrichtigung
-- MMS mit Bildern, Gruppen, zwei SIM-Karten, Zustellberichte
+- Bilder gehen scharf über WhatsApp, Mail oder eine andere App. MMS lässt sich in den Einstellungen einschalten
+- Bilder empfangen, Gruppen, zwei SIM-Karten, Zustellberichte
 - Später senden: den Sendeknopf halten. War das Handy zur Zeit aus, wird vorher gefragt
 - An Nachrichten erinnern lassen, weiterleiten, aus der Benachrichtigung antworten
 - Nummern, Links, Mailadressen und Straßen sind antippbar

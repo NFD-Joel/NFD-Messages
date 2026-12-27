@@ -46,8 +46,8 @@ object Sender {
         val store = app.store
         val reports = store.reports
         return withContext(Dispatchers.IO) {
-            if (files.isEmpty() && (addresses.size == 1 || !store.groupMms)) addresses.map { sms(app, it, text, sub, reports) }.all { it }
-            else if (addresses.size > 1 && !store.groupMms) addresses.map { mms(app, listOf(it), text, files, sub) }.all { it }
+            if (files.isEmpty() && (addresses.size == 1 || !store.asGroup)) addresses.map { sms(app, it, text, sub, reports) }.all { it }
+            else if (addresses.size > 1 && !store.asGroup) addresses.map { mms(app, listOf(it), text, files, sub) }.all { it }
             else mms(app, addresses, text, files, sub)
         }
     }

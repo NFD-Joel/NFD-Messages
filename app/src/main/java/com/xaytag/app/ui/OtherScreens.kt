@@ -72,7 +72,7 @@ fun NewScreen(model: MsgModel, s: Screen.New) {
         }
         if (model.selected.isNotEmpty()) Actions {
             Selected(model)
-            Action(R.drawable.message, if (model.selected.size == 1) "Write" else if (store.groupMms) "Write to group" else "Write to each", colors.primary) { val chosen = store.people.filter { key(it) in model.selected }.map { it.number }; if (chosen.isNotEmpty()) choose(chosen.distinctBy(::addressKey)) }
+            Action(R.drawable.message, if (model.selected.size == 1) "Write" else if (store.asGroup) "Write to group" else "Write to each", colors.primary) { val chosen = store.people.filter { key(it) in model.selected }.map { it.number }; if (chosen.isNotEmpty()) choose(chosen.distinctBy(::addressKey)) }
         }
     }
 }

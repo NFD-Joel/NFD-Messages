@@ -1,0 +1,14 @@
+TotalTime: 1574
+TotalTime: 1573
+TotalTime: 1438
+TotalTime: 1784
+TotalTime: 1575
+TotalTime: 1402
+Total frames rendered: 74
+Janky frames: 61 (82.43%)
+50th percentile: 77ms
+90th percentile: 117ms
+Total frames rendered: 184
+Janky frames: 140 (76.09%)
+50th percentile: 69ms
+90th percentile: 97ms

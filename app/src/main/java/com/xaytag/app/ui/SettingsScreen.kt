@@ -94,6 +94,8 @@ fun SettingsScreen(model: MsgModel) {
                     Line(R.drawable.bell, "Sounds and vibration", "Opens Android's settings", onClick = { model.start(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName), "Android's settings can't be opened") })
                 }
             }
+            item { SectionTitle("Quick settings tiles") }
+            item { TileList { model.message = Message(it) } }
             item { SectionTitle("Backup") }
             item {
                 Card {
